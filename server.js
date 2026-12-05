@@ -1910,7 +1910,7 @@ async function postModelRequest(config, apiKey, payload, options = {}) {
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    return await fetch(config.endpoint, {
+    const response = await fetch(config.endpoint, {
       method: "POST",
       signal: controller.signal,
       headers: {
@@ -1919,6 +1919,12 @@ async function postModelRequest(config, apiKey, payload, options = {}) {
       },
       body: JSON.stringify(payload),
     });
+    return { ok: response.ok, status: response.status, bodyText: await response.text() };
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    const timeoutError = new Error("模型响应超时，请稍后重试。");
+    timeoutError.statusCode = 504;
+    throw timeoutError;
   } finally {
     clearTimeout(timeout);
   }
@@ -2533,23 +2539,21 @@ async function callOpenAI(profile) {
   let response = await postModelRequest(config, apiKey, payload, {
     timeoutMs: Number(process.env.MODEL_REPORT_TIMEOUT_MS || 90_000),
   });
-  let bodyText = await response.text();
 
-  if (!response.ok && config.style === "chat" && payload.response_format && /response_format|json_object/i.test(bodyText)) {
+  if (!response.ok && config.style === "chat" && payload.response_format && /response_format|json_object/i.test(response.bodyText)) {
     payload = buildRequestPayload(config, profile, true);
     response = await postModelRequest(config, apiKey, payload, {
       timeoutMs: Number(process.env.MODEL_REPORT_TIMEOUT_MS || 90_000),
     });
-    bodyText = await response.text();
   }
 
   if (!response.ok) {
-    const error = new Error(`${config.provider} API 返回 ${response.status}: ${bodyText.slice(0, 600)}`);
+    const error = new Error(`${config.provider} API 返回 ${response.status}: ${response.bodyText.slice(0, 600)}`);
     error.statusCode = 502;
     throw error;
   }
 
-  const data = JSON.parse(bodyText);
+  const data = JSON.parse(response.bodyText);
   const outputText = extractOutputText(data);
   if (!outputText) {
     const error = new Error(`${config.provider} API 返回为空，无法提取报告。`);
@@ -2766,23 +2770,21 @@ async function callReportEnhancementAI({ profile, report }) {
   let response = await postModelRequest(config, apiKey, payload, {
     timeoutMs: Number(process.env.MODEL_FUSION_TIMEOUT_MS || 90_000),
   });
-  let bodyText = await response.text();
 
-  if (!response.ok && config.style === "chat" && payload.response_format && /response_format|json_object/i.test(bodyText)) {
+  if (!response.ok && config.style === "chat" && payload.response_format && /response_format|json_object/i.test(response.bodyText)) {
     payload = buildReportEnhancementPayload(config, { profile, report }, true);
     response = await postModelRequest(config, apiKey, payload, {
       timeoutMs: Number(process.env.MODEL_FUSION_TIMEOUT_MS || 90_000),
     });
-    bodyText = await response.text();
   }
 
   if (!response.ok) {
-    const error = new Error(`${config.provider} API 返回 ${response.status}: ${bodyText.slice(0, 600)}`);
+    const error = new Error(`${config.provider} API 返回 ${response.status}: ${response.bodyText.slice(0, 600)}`);
     error.statusCode = 502;
     throw error;
   }
 
-  const data = JSON.parse(bodyText);
+  const data = JSON.parse(response.bodyText);
   const outputText = extractOutputText(data);
   if (!outputText) {
     const error = new Error(`${config.provider} API 返回为空，无法提取增强内容。`);
@@ -2890,15 +2892,14 @@ async function callChatAI({ profile, report, history, message }) {
   const response = await postModelRequest(config, apiKey, payload, {
     timeoutMs: Number(process.env.MODEL_CHAT_TIMEOUT_MS || 75_000),
   });
-  const bodyText = await response.text();
 
   if (!response.ok) {
-    const error = new Error(`${config.provider} API 返回 ${response.status}: ${bodyText.slice(0, 600)}`);
+    const error = new Error(`${config.provider} API 返回 ${response.status}: ${response.bodyText.slice(0, 600)}`);
     error.statusCode = 502;
     throw error;
   }
 
-  const data = JSON.parse(bodyText);
+  const data = JSON.parse(response.bodyText);
   const outputText = extractOutputText(data);
   if (!outputText) {
     const error = new Error(`${config.provider} API 返回为空，无法提取对话回复。`);
@@ -2936,7 +2937,6 @@ async function handleApiOperation({ method, pathname, input = {}, headers = {}, 
   if (pathname === "/api/account" && method === "GET") {
     const db = normalizeDb(await store.readDb());
     const user = getOrCreateUser(db, query.clientId || input.clientId);
-    await store.writeDb(db);
     return {
       status: 200,
       payload: { ok: true, account: publicAccount(user), plan: CREDIT_PACK },
