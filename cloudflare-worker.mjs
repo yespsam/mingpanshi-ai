@@ -23,6 +23,8 @@ const ENV_KEYS = [
   "PAYMENT_MODE",
   "PAYMENT_PROVIDER",
   "PUBLIC_SITE_URL",
+  "PUBLIC_ACCESS_CODE",
+  "PRODUCT_ACCESS_MODE",
   "APP_BASE_URL",
   "NOWPAYMENTS_API_BASE",
   "NOWPAYMENTS_API_KEY",
@@ -109,7 +111,23 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
-      return handleApi(request, env);
+      const origin = request.headers.get("Origin");
+      const siteOrigin = env.PUBLIC_SITE_URL ? new URL(env.PUBLIC_SITE_URL).origin : null;
+      const crossOrigin = origin && origin !== url.origin;
+      const allowCors = crossOrigin && origin === siteOrigin && ["/api/health", "/api/reading", "/api/chat"].includes(url.pathname);
+      if (crossOrigin && !allowCors && request.method === "OPTIONS") {
+        return json({ ok: false, message: "不支持这个来源的请求。" }, 403);
+      }
+      const response = request.method === "OPTIONS"
+        ? new Response(null, { status: 204 })
+        : await handleApi(request, env);
+      if (allowCors) {
+        response.headers.set("Access-Control-Allow-Origin", origin);
+        response.headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        response.headers.set("Access-Control-Allow-Headers", "Content-Type, X-Access-Code");
+        response.headers.append("Vary", "Origin");
+      }
+      return response;
     }
 
     if (env.ASSETS) return env.ASSETS.fetch(request);
