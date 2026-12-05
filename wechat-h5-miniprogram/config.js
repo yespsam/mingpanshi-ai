@@ -1,3 +1,3 @@
 module.exports = {
-  WEB_VIEW_URL: "https://mingpanshi-ai.pages.dev/?from=miniprogram"
+  WEB_VIEW_URL: "https://mingpanshi-almanac.pages.dev/?from=miniprogram"
 };

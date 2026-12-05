@@ -4,12 +4,16 @@
 
 > 说明：这是娱乐和自我反思用途，不替代现实判断，也不提供医疗、法律、投资等专业建议。
 
+GitHub Pages 提供浏览器内的基础排盘。点击「开始推理」才会将资料发往独立的 Kimi 后端 https://mingpanshi-almanac.pages.dev 。
+
+更新浏览器计算器时运行 `npm ci` 和 `npm run build:chart`。GitHub Pages 使用 `gh-pages` 分支的静态资源，Cloudflare 使用同一版本的 `public` 目录及其中的 Worker 入口。
+
 ## 网页版运行
 
 复制配置文件：
 
 ```bash
-cd /Users/qohfq/Documents/Playground/ai-fortune
+cd mingpanshi-ai
 cp .env.example .env
 ```
 
@@ -17,7 +21,7 @@ cp .env.example .env
 
 ```bash
 OPENAI_API_KEY=你的_api_key
-OPENAI_MODEL=moonshot-v1-8k
+OPENAI_MODEL=kimi-k3
 OPENAI_BASE_URL=https://api.moonshot.cn/v1
 OPENAI_API_STYLE=chat
 MODEL_PROVIDER=Kimi
@@ -38,7 +42,7 @@ http://localhost:8787
 线上地址：
 
 ```text
-https://mingpanshi-ai.pages.dev
+https://yespsam.github.io/mingpanshi-ai/
 ```
 
 浏览器不会直接接触 `OPENAI_API_KEY`，所有模型 API 调用都在 `server.js` 后端完成。
@@ -60,7 +64,7 @@ https://mingpanshi-ai.pages.dev
 ## 配置项
 
 - `OPENAI_API_KEY`：必填，模型 API key
-- `OPENAI_MODEL`：Kimi 推荐 `moonshot-v1-8k`，响应速度更适合网页产品
+- `OPENAI_MODEL`：Kimi 推荐 `kimi-k3`，响应速度更适合网页产品
 - `OPENAI_BASE_URL`：Kimi 使用 `https://api.moonshot.cn/v1`
 - `OPENAI_API_STYLE`：Kimi 使用 `chat`，OpenAI Responses API 可使用 `responses`
 - `MODEL_PROVIDER`：页面上显示的供应商名称
@@ -97,7 +101,7 @@ DOMAIN=你的域名 bash deploy/vps-ubuntu-setup.sh
 ## 快速运行
 
 ```bash
-cd /Users/qohfq/Documents/Playground/ai-fortune
+cd mingpanshi-ai
 python3 fortune.py
 ```
 

@@ -8,7 +8,8 @@ ENV PORT=8787
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-COPY server.js mystic-systems.js fortune.py ./
+COPY server.js chart-time.js bazi-ziwei-adapter.js mystic-systems.js fortune.py ./
+COPY vendor ./vendor
 COPY public ./public
 
 RUN mkdir -p /app/.data

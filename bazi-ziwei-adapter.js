@@ -1,5 +1,3 @@
-const path = require("path");
-
 const PALACE_BY_FOCUS = {
   career: "官禄宫",
   love: "夫妻宫",
@@ -22,6 +20,7 @@ function loadCalculator() {
       enrichBazi: require("./vendor/bazi-ziwei-skill/calculator/dist/bazi-enrich/enrich.js").enrichBazi,
     };
   } else {
+    const path = require("path");
     const distDir = path.join(process.env.BAZI_ZIWEI_SKILL_DIR, "calculator", "dist");
     const core = require(path.join(distDir, "yiqi-core", "index.js"));
     cachedCalculator = {

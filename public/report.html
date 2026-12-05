@@ -1,38 +1,43 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>完整命盘报告 | 命盘师</title>
-    <meta name="description" content="命盘师完整命盘报告阅读页。" />
-    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/styles.css?v=20260608-7" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f8f6ef" />
+    <title>命盘册 · 命盘师</title>
+    <link rel="icon" href="./seal.svg" />
+    <link rel="stylesheet" href="./almanac.css" />
+    <script defer src="./assets/chart-engine.js"></script>
+    <script defer src="./report-view.js"></script>
+    <script defer src="./report-page.js"></script>
   </head>
-  <body class="standalone-report-page">
-    <header class="site-header report-page-header">
-      <a class="brand" href="/?fresh=20260602-2" aria-label="返回命盘师">
-        <span class="code-logo" aria-hidden="true">&lt;命/&gt;</span>
-        <span>
-          <strong>命盘师</strong>
-          <small>完整报告</small>
-        </span>
-      </a>
-      <nav class="topnav" aria-label="报告操作">
-        <a href="/?fresh=20260602-2">返回终端</a>
-      </nav>
-      <button class="header-cta" id="reportCopyBtn" type="button">复制</button>
-    </header>
-
-    <main class="report-page-main">
-      <div class="report-page-actions">
-        <span>完整报告阅读版</span>
-        <button class="secondary-button" id="reportDownloadBtn" type="button">保存文本</button>
+  <body>
+    <header class="mast">
+      <div class="wrap bar">
+        <a class="brand" href="./"
+          ><img src="./seal.svg" alt="" /><span>命盘师</span></a
+        >
+        <nav aria-label="主导航">
+          <a href="./#entry">排盘台</a
+          ><a aria-current="page" href="./report.html">最近命盘</a>
+        </nav>
       </div>
-      <div id="standaloneReportRoot"></div>
+    </header>
+    <main id="reportMain" class="wrap reader">
+      <p role="status">正在打开命盘…</p>
     </main>
-
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="/report-view.js?v=20260609-bugfix1"></script>
-    <script src="/report-page.js?v=20260609-bugfix1"></script>
+    <footer class="wrap footer">
+      <span>命盘师</span>
+      <p>传统历法工具 · 仅供文化体验与自我反思</p>
+      <a href="./privacy.html">隐私说明</a>
+    </footer>
+    <dialog id="confirmClear">
+      <h2>清除最近命盘？</h2>
+      <p>此操作会移除此浏览器保存的这张命盘。</p>
+      <div class="tools">
+        <button class="secondary" id="cancelClear">取消</button
+        ><button class="primary" id="clearNow">确认清除</button>
+      </div>
+    </dialog>
   </body>
 </html>
