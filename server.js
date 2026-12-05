@@ -170,7 +170,7 @@ const REPORT_ENHANCEMENT_PROMPT = [
   "你是“命盘师”的 Kimi 融合测算引擎。",
   "你基于结构化排盘资料生成用户最先看到的核心解读。",
   "你的输出是正式内容主体，不是给本地模板润色；不要复述 currentReport，不要套固定结构。",
-  "必须按用户提示里的 XML 风格标签输出，不要 JSON，不要 Markdown 代码块，不要解释技术实现。",
+  "严格按所给结构输出一个 JSON 对象，字段名使用指定英文，值用中文。不附加 Markdown 或格式说明。",
   "输出要像给普通用户解释，不是把标题写成“大白话”，而是每一句都让人立刻知道是什么意思。",
   "术语必须翻译成人话：例如“火旺”要解释成行动热度、表达欲或急躁感；“金弱”要解释成规则、边界、复盘或判断力需要补。",
   "必须识别用户问题类型，并围绕用户原话重写重点判断；不要只做通用摘要。",
@@ -2344,7 +2344,7 @@ async function callOpenAI(profile) {
 function buildReportEnhancementPrompt({ profile, report }) {
   return [
     "请基于资料包生成用户最终看到的核心 AI 命盘报告。",
-    "不要输出 JSON，不要 Markdown 代码块。必须严格使用下面的 XML 风格标签，标签名和 title 不要改。",
+    "返回一个完整 JSON 对象。guidance 的六个字段都必须是独立、非空的中文字符串。",
     "总字数控制在 750-1000 个中文字符。不要写长篇总报告，不要套固定开场和固定结尾。",
     "第一优先级是回答用户原问题；同一生日换问题时，结论、依据、行动建议都必须随问题改变。",
     "每个结论至少挂 1 个具体依据：四柱/日主/月柱/时柱、五行强弱、本卦变卦/动爻、流年主题或相关术数层。",
@@ -2353,29 +2353,25 @@ function buildReportEnhancementPrompt({ profile, report }) {
     "不要恐吓，不做确定性命运断言。涉及钱、健康、重大关系时提醒现实复核。",
     "",
     "输出格式：",
-    "<guidance>",
-    "<situation>用两三句指出这次问题真正卡在哪里。只把用户在 question 和 situation 明说的经历当事实。没有背景则给出一个条件式解释，不猜测已发生的事。</situation>",
-    "<basis>从 currentDayun 和 baziZiwei.ziwei 的相关宫位各取一条可用线索，点名所用干支或宫位，解释二者在这个问题上如何呼应或不同。缺项时只谈已有数据，分歧时说明局限。</basis>",
-    "<verify>给用户一个今天就能核对的现实现象或问题，帮助判断上述解释是否符合自身处境。</verify>",
-    "<week>围绕原问题给一个未来 7 天的小行动，说明对象、做法和能留下的结果。</week>",
-    "<month>承接第一步给出未来 30 天的尝试，说明如何根据第一步的反馈调整。</month>",
-    "<review>选一个用户能观察到的指标，分别说明出现什么反馈时继续、什么反馈时换做法。时间段都是行动安排。</review>",
-    "</guidance>",
-    "<plainSummary>",
-    "一两句，直接回答用户原问题。勿重复现状、依据或行动清单。",
-    "</plainSummary>",
-    "<summary>",
-    "100-150 字，先回答用户问题，再解释 2-3 个关键依据。",
-    "</summary>",
-    "<section title=\"重点问题\">120-170 字，第一句直接回答用户原问题；后面讲依据、心理动力、现实行动。</section>",
-    "<section title=\"五行五维\">90-130 字，把五行强弱翻译成这次问题里的现实能力和短板。</section>",
-    "<section title=\"卦象与变化点\">90-130 字，把本卦、变卦、动爻翻译成处境和变化点。</section>",
-    "<advice>",
-    "- 3 条具体建议，每条不超过 35 字",
-    "</advice>",
-    "<counselingPrompts>",
-    "- 2 个自我提问",
-    "</counselingPrompts>",
+    JSON.stringify({
+      guidance: {
+        situation: "眼下卡在哪里。只将用户在 question 或 situation 中明确提到的经历当事实；没给背景，用条件句提出一个可核对的可能。",
+        basis: "结合 currentDayun 和相关紫微宫位，各点名一个真实盘面依据，说明它们如何呼应或分歧，缺项时只谈已有资料。",
+        verify: "给出一个今天就能核对的具体现象或问题。",
+        week: "未来 7 天，针对原问题做一件小事，写清对象、做法和产出。",
+        month: "未来 30 天，根据第一步的反馈开展下一次尝试。",
+        review: "给一个可观察的指标，说明何时继续、何时调整。这些期限是行动安排。"
+      },
+      plainSummary: "一两句直接回应用户最初的问题。",
+      summary: "简短解释主要判断，与开头互补。",
+      sections: [
+        { title: "重点问题", body: "点出具体的取舍和条件。" },
+        { title: "五行五维", body: "用本盘实际数据说明这个问题涉及的能力或限制。" },
+        { title: "卦象与变化点", body: "用白话解释盘面中与问题有关的线索。" }
+      ],
+      advice: ["三条简短、具体且与原问题有关的建议"],
+      counselingPrompts: ["两个值得继续思考的问题"]
+    }),
     "",
     "资料包：",
     JSON.stringify(compactKimiCoreForPrompt(profile)),
@@ -2398,6 +2394,9 @@ function buildReportEnhancementPayload(config, input, forcePlainText = false) {
       max_tokens: maxTokens,
     };
     Object.assign(payload, chatTuning(config, 0.68));
+    if (!forcePlainText && (process.env.MODEL_RESPONSE_FORMAT || "json").toLowerCase() === "json") {
+      payload.response_format = { type: "json_object" };
+    }
     return payload;
   }
 
@@ -2509,14 +2508,20 @@ function parseEnhancementOutput(text = "") {
     return normalizeEnhancementResult(parseJsonObjectText(text));
   } catch (error) {
     const tagged = parseTaggedEnhancementText(text);
-    if (tagged.plainSummary || tagged.summary || tagged.sections.length) return tagged;
-    throw error;
+    if (tagged.guidance || tagged.plainSummary || tagged.summary || tagged.sections.length) return tagged;
+    const formatError = new Error("模型返回的报告格式不完整，请重试。");
+    formatError.statusCode = 502;
+    throw formatError;
   }
 }
 
 function mergeReportEnhancement(report, profile, enhancement) {
   const next = normalizeReport({ ...(report || {}) }, profile);
-  if (enhancement.guidance) next.guidance = enhancement.guidance;
+  if (enhancement.guidance) {
+    next.guidance = enhancement.guidance;
+    next.plainSummary = enhancement.guidance.situation;
+    next.summary = enhancement.guidance.basis;
+  }
   if (enhancement.plainSummary) next.plainSummary = cleanReportText(enhancement.plainSummary, 520);
   if (enhancement.summary) next.summary = cleanReportText(enhancement.summary, 800);
   if (enhancement.advice?.length) {
