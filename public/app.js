@@ -261,16 +261,21 @@ function renderAccount(nextAccount) {
 }
 
 async function loadAccount() {
-  const response = await fetch(`/api/account?clientId=${encodeURIComponent(clientId())}`);
-  const data = await response.json();
-  if (data.ok) renderAccount(data.account);
-  return data.account;
+  try {
+    const response = await fetch(`/api/account?clientId=${encodeURIComponent(clientId())}`);
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error();
+    renderAccount(data.account);
+  } catch {
+    showToast("账户额度暂时无法读取，请稍后刷新。");
+  }
 }
 
 async function checkHealth() {
   try {
     const response = await fetch("/api/health");
     const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error();
     apiReady = Boolean(data.hasOpenAIKey);
     accessRequired = Boolean(data.accessRequired);
 
@@ -284,11 +289,15 @@ async function checkHealth() {
       apiState.classList.add("warn");
       apiState.classList.remove("ready");
     }
-    await loadAccount();
+    if (data.billing?.accessMode === "free") {
+      renderAccount({ freeAccess: true });
+    } else {
+      void loadAccount();
+    }
     return apiReady;
   } catch (error) {
-    apiReady = false;
-    apiState.textContent = "API 未连接";
+    apiReady = null;
+    apiState.textContent = "服务暂时无法连接";
     apiState.classList.add("warn");
     apiState.classList.remove("ready");
     return apiReady;
@@ -1259,8 +1268,9 @@ function handleInsufficientCredits(error, action) {
 
 async function submitReading() {
   if (apiReady !== true) await checkHealth();
+  if (submitBtn.disabled) return;
   if (apiReady !== true) {
-    showToast("请先配置模型 API 密钥，再生成报告。");
+    showToast(apiReady === false ? "模型服务暂未配置，请稍后再试。" : "暂时无法连接服务，请稍后重试。");
     return;
   }
   if (accessRequired && !storedAccessCode()) {
