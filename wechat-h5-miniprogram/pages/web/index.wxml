@@ -1,1 +1,0 @@
-<web-view src="{{webUrl}}" bindmessage="onWebMessage"></web-view>
