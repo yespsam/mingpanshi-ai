@@ -805,6 +805,108 @@ dialog p {
 .cycles tr.in-year {
   background: #eaf0e8;
 }
+.chart-instruction {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+.palace-browser {
+  min-width: 0;
+}
+.palace-info {
+  scroll-margin-top: 14px;
+}
+.palace-info h3,
+.cycle-detail h3 {
+  font-size: 16px;
+  margin: 16px 0 5px;
+}
+.palace-info p,
+.cycle-detail p {
+  line-height: 1.75;
+}
+.palace-topic {
+  margin: 8px 0;
+}
+.chart-question {
+  border-left: 3px solid #75927c;
+  padding: 8px 12px;
+  background: #edf2ec;
+  margin: 14px 0;
+}
+.chart-question strong {
+  display: block;
+  font-size: 13px;
+  color: #3f5d50;
+}
+.palace-extra summary {
+  cursor: pointer;
+  color: #40604d;
+  font-size: 14px;
+}
+.palace-extra dl {
+  margin: 8px 0 0;
+}
+.return-wheel {
+  display: none;
+}
+.cycles tr[data-cycle-row] {
+  cursor: pointer;
+}
+.cycles tr[data-cycle-row]:hover {
+  background: #f1f4ef;
+}
+.cycle-button {
+  color: #254b3b;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  padding: 4px 0;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.cycle-button span {
+  font: 16px var(--sans);
+}
+.cycle-button[aria-expanded="true"] span {
+  transform: rotate(180deg);
+}
+.cycle-current {
+  font-size: 11px;
+  color: #355840;
+  margin-left: 4px;
+}
+.cycles .cycle-detail td {
+  background: #f5f6f1;
+  padding: 14px 18px;
+}
+.cycle-detail h3 {
+  margin-top: 0;
+}
+.cycle-detail p {
+  margin: 6px 0;
+}
+@media (max-width: 900px) {
+  .return-wheel {
+    display: inline-block;
+    margin-top: 12px;
+  }
+}
+@media (max-width: 430px) {
+  .cycle-current {
+    display: block;
+    margin: 0;
+  }
+}
+@media print {
+  .chart-instruction,
+  .return-wheel,
+  .cycle-button span {
+    display: none;
+  }
+}
 .reason-layout {
   display: grid;
   grid-template-columns: 1fr 1.8fr;
