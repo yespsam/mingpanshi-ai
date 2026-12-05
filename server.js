@@ -1047,7 +1047,7 @@ function inferFocus(focus, question) {
   if (focus && focus !== "auto") return focus;
   const text = question || "";
   if (/桃花|感情|恋爱|婚|复合|对象|暧昧/.test(text)) return "love";
-  if (/工作|事业|跳槽|升职|项目|创业|老板|岗位/.test(text)) return "career";
+  if (/工作|事业|跳槽|升职|项目|创业|老板|岗位|转岗|求职|面试|离职|辞职/i.test(text)) return "career";
   if (/财|钱|收入|工资|投资|副业|生意|买房/.test(text)) return "wealth";
   if (/学习|考试|考研|证书|课程|读书|上岸/.test(text)) return "study";
   if (/健康|睡眠|身体|焦虑|压力|状态/.test(text)) return "health";
@@ -1116,7 +1116,10 @@ function buildFortuneProfile(input) {
   const name = String(input.name || "").trim().slice(0, 24) || "有缘人";
   const gender = String(input.gender || "").trim().slice(0, 20) || "未填写";
   const question = String(input.question || "").trim().slice(0, 300) || "最近整体运势如何？";
-  const focus = inferFocus(String(input.focus || "auto"), question);
+  const situation = typeof input.situation === "string" ? input.situation.trim().slice(0, 400) : "";
+  const requestedFocus = String(input.focus || "auto");
+  const questionFocus = inferFocus(requestedFocus, question);
+  const focus = requestedFocus === "auto" && questionFocus === "overall" ? inferFocus("auto", situation) : questionFocus;
   const birth = parseBirthDate(input.birthDate);
   const parsedHour = parseHour(input.birthTime);
   if (!parsedHour) {
@@ -1155,6 +1158,7 @@ function buildFortuneProfile(input) {
     name,
     gender,
     question,
+    situation,
     focus,
     focusLabel,
     questionIntent,
@@ -1605,6 +1609,7 @@ function buildChatPrompt({ profile, report, history, message }) {
       reportSummary: report?.summary,
       reportSections: report?.sections,
       reportAdvice: report?.advice,
+      reportGuidance: report?.guidance,
     }, null, 2),
     "",
     "历史对话：",
@@ -2227,9 +2232,14 @@ function buildKimiReportSeed(profile) {
 
 function compactKimiCoreForPrompt(profile) {
   const { user, pillars, elements, strongest, weakest, primary, changed, sixYao, psychology, stellar, mysticSystems, firstFlow, trueSolarTime } = reportContext(profile);
+  const readingYear = Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Shanghai" }).format(new Date(profile.meta?.generatedAt || Date.now())));
   const layers = mysticSystems.layers || {};
   return {
     question: user.question || "",
+    situation: user.situation || "",
+    readingYear,
+    currentDayun: (profile.baziZiwei?.bazi?.dayun || []).find(item =>
+      item.startYear <= readingYear && readingYear <= item.endYear) || null,
     focus: user.focusLabel || "",
     intent: user.questionIntent || inferQuestionIntent(user.question || "", user.focus),
     birth: {
@@ -2335,7 +2345,7 @@ function buildReportEnhancementPrompt({ profile, report }) {
   return [
     "请基于资料包生成用户最终看到的核心 AI 命盘报告。",
     "不要输出 JSON，不要 Markdown 代码块。必须严格使用下面的 XML 风格标签，标签名和 title 不要改。",
-    "总字数控制在 650-850 个中文字符。不要写长篇总报告，不要套固定开场和固定结尾。",
+    "总字数控制在 750-1000 个中文字符。不要写长篇总报告，不要套固定开场和固定结尾。",
     "第一优先级是回答用户原问题；同一生日换问题时，结论、依据、行动建议都必须随问题改变。",
     "每个结论至少挂 1 个具体依据：四柱/日主/月柱/时柱、五行强弱、本卦变卦/动爻、流年主题或相关术数层。",
     "八字与紫微必须优先使用资料包中的 baziZiwei：格局/旺衰/调候来自 enrichBazi，命宫/身宫/关注宫/生年四化来自 Yiqi 紫微，不要自行重排。",
@@ -2343,8 +2353,16 @@ function buildReportEnhancementPrompt({ profile, report }) {
     "不要恐吓，不做确定性命运断言。涉及钱、健康、重大关系时提醒现实复核。",
     "",
     "输出格式：",
+    "<guidance>",
+    "<situation>用两三句指出这次问题真正卡在哪里。只把用户在 question 和 situation 明说的经历当事实。没有背景则给出一个条件式解释，不猜测已发生的事。</situation>",
+    "<basis>从 currentDayun 和 baziZiwei.ziwei 的相关宫位各取一条可用线索，点名所用干支或宫位，解释二者在这个问题上如何呼应或不同。缺项时只谈已有数据，分歧时说明局限。</basis>",
+    "<verify>给用户一个今天就能核对的现实现象或问题，帮助判断上述解释是否符合自身处境。</verify>",
+    "<week>围绕原问题给一个未来 7 天的小行动，说明对象、做法和能留下的结果。</week>",
+    "<month>承接第一步给出未来 30 天的尝试，说明如何根据第一步的反馈调整。</month>",
+    "<review>选一个用户能观察到的指标，分别说明出现什么反馈时继续、什么反馈时换做法。时间段都是行动安排。</review>",
+    "</guidance>",
     "<plainSummary>",
-    "3-4 行，直接说结论、命盘依据、风险、下一步。",
+    "一两句，直接回答用户原问题。勿重复现状、依据或行动清单。",
     "</plainSummary>",
     "<summary>",
     "100-150 字，先回答用户问题，再解释 2-3 个关键依据。",
@@ -2352,7 +2370,6 @@ function buildReportEnhancementPrompt({ profile, report }) {
     "<section title=\"重点问题\">120-170 字，第一句直接回答用户原问题；后面讲依据、心理动力、现实行动。</section>",
     "<section title=\"五行五维\">90-130 字，把五行强弱翻译成这次问题里的现实能力和短板。</section>",
     "<section title=\"卦象与变化点\">90-130 字，把本卦、变卦、动爻翻译成处境和变化点。</section>",
-    "<section title=\"现实行动\">90-130 字，给出 7 天或 30 天内可执行动作、观察指标和边界提醒。</section>",
     "<advice>",
     "- 3 条具体建议，每条不超过 35 字",
     "</advice>",
@@ -2370,7 +2387,7 @@ function buildReportEnhancementPrompt({ profile, report }) {
 
 function buildReportEnhancementPayload(config, input, forcePlainText = false) {
   const userPrompt = buildReportEnhancementPrompt(input);
-  const maxTokens = Number(process.env.OPENAI_ENHANCEMENT_MAX_TOKENS || 1000);
+  const maxTokens = Number(process.env.OPENAI_ENHANCEMENT_MAX_TOKENS || 2600);
   if (config.style === "chat") {
     const payload = {
       model: config.model,
@@ -2410,9 +2427,21 @@ function parseJsonObjectText(text) {
   }
 }
 
+const GUIDANCE_FIELDS = ["situation", "basis", "verify", "week", "month", "review"];
+
+function normalizeGuidance(value) {
+  const guidance = {};
+  for (const key of GUIDANCE_FIELDS) {
+    if (typeof value?.[key] !== "string" || !value[key].trim()) return null;
+    guidance[key] = cleanReportText(value[key], 480);
+  }
+  return guidance;
+}
+
 function normalizeEnhancementResult(value = {}) {
   const sections = Array.isArray(value.sections) ? value.sections : [];
   return {
+    guidance: normalizeGuidance(value.guidance),
     plainSummary: String(value.plainSummary || "").trim().slice(0, 420),
     summary: String(value.summary || "").trim().slice(0, 520),
     sections: sections
@@ -2464,7 +2493,9 @@ function parseTaggedEnhancementText(text = "") {
     });
   }
 
+  const guidance = extractFusionTag(cleaned, "guidance");
   return normalizeEnhancementResult({
+    guidance: Object.fromEntries(GUIDANCE_FIELDS.map(key => [key, extractFusionTag(guidance, key)])),
     plainSummary: extractFusionTag(cleaned, "plainSummary"),
     summary: extractFusionTag(cleaned, "summary"),
     sections,
@@ -2485,6 +2516,7 @@ function parseEnhancementOutput(text = "") {
 
 function mergeReportEnhancement(report, profile, enhancement) {
   const next = normalizeReport({ ...(report || {}) }, profile);
+  if (enhancement.guidance) next.guidance = enhancement.guidance;
   if (enhancement.plainSummary) next.plainSummary = cleanReportText(enhancement.plainSummary, 520);
   if (enhancement.summary) next.summary = cleanReportText(enhancement.summary, 800);
   if (enhancement.advice?.length) {
@@ -2545,12 +2577,19 @@ async function callReportEnhancementAI({ profile, report }) {
     throw error;
   }
 
+  const enhancement = parseEnhancementOutput(outputText);
+  if (!enhancement.guidance) {
+    const error = new Error("当次解读缺少现状或行动方案，请重新生成。");
+    error.statusCode = 502;
+    throw error;
+  }
+
   return {
     model: config.model,
     provider: config.provider,
     endpointLabel: config.endpointLabel,
     rawResponseId: data.id || null,
-    enhancement: parseEnhancementOutput(outputText),
+    enhancement,
   };
 }
 
