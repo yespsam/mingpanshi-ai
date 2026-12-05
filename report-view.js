@@ -172,6 +172,17 @@
     `;
   }
 
+  function renderGuidance(guide) {
+    if (!guide) return "";
+    const item = (label, body) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(body)}</dd></div>`;
+    return `<div class="reading-guidance">
+      <section class="situation-card"><h3>现在的情况</h3><p>${escapeHtml(guide.situation)}</p>
+        <dl>${item("盘面参考", guide.basis)}${item("对照现实", guide.verify)}</dl></section>
+      <section class="next-steps"><h3>接下来怎么做</h3><dl>
+        ${item("未来 7 天", guide.week)}${item("未来 30 天", guide.month)}${item("何时调整", guide.review)}
+      </dl></section></div>`;
+  }
+
   function renderReadableReport(payload = {}) {
     const profile = payload.profile || {};
     const report = payload.report || {};
@@ -185,13 +196,13 @@
     }
     if (report.summary && report.summary !== summary) fold("综合解读", paragraphHtml(report.summary));
     if (report.elementInsight && !(report.sections || []).some(item => item.body === report.elementInsight)) fold("五行解读", paragraphHtml(report.elementInsight));
-    if (report.advice?.length) fold("行动建议", listHtml(report.advice, true), true);
+    if (report.advice?.length) fold("行动建议", listHtml(report.advice, true), !report.guidance);
     fold("领域解读", domainHtml(profile, report));
     fold("流年节奏", annualHtml(profile, report));
     if (profile.mysticSystems?.layers) fold("推理依据", skillOverviewHtml(profile));
-    return `<article class="readable-report"><header class="reading-summary"><p class="overline">推理结果</p><h2>${escapeHtml(normalizeReportTitle(report.title))}</h2>
+    return `<article class="readable-report"><header class="reading-summary"><p class="overline">${payload.isExample ? "示例解读 · 2026 年" : "推理结果"}</p><h2>${escapeHtml(normalizeReportTitle(report.title))}</h2>
       ${profile.user?.question ? `<p class="asked-question">${escapeHtml(profile.user.question)}</p>` : ""}<div class="summary-text">${paragraphHtml(summary)}</div></header>
-      <div class="reading-sections">${sections.join("")}</div>${report.disclaimer ? `<p class="note">${escapeHtml(report.disclaimer)}</p>` : ""}</article>`;
+      ${renderGuidance(report.guidance)}<div class="reading-sections">${sections.join("")}</div>${report.disclaimer ? `<p class="note">${escapeHtml(report.disclaimer)}</p>` : ""}</article>`;
   }
 
   window.MPS_REPORT_VIEW = {

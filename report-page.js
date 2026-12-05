@@ -103,6 +103,7 @@ function initialize() {
   if (ai?.report) {
     const question = document.querySelector("#question");
     if (question) question.value = ai.profile?.user?.question || "";
+    document.querySelector("#situation").value = ai.profile?.user?.situation || "";
     renderAI();
   }
 }
@@ -110,7 +111,7 @@ function renderDesk(title, input, chart) {
   const tabs = [];
   if (chart)
     tabs.push(["bazi", "四柱五行"], ["ziwei", "紫微十二宫"], ["dayun", "大运"]);
-  if (!demo) tabs.push(["reasoning", "命盘推理"]);
+  tabs.push(["reasoning", "命盘推理"]);
   const meta = [
     input.birthDate,
     input.birthTime,
@@ -132,12 +133,32 @@ function renderDesk(title, input, chart) {
     ${chart ? chartHtml(chart, entry.calibration) : ""}
     ${
       demo
-        ? ""
+        ? `<section class="pane" id="reasoning" aria-labelledby="tab-reasoning" role="tabpanel"><div id="aiReport">${sampleReading()}</div></section>`
         : `<section class="pane" id="reasoning" aria-labelledby="tab-reasoning" role="tabpanel">
-      <div class="reason-layout"><div class="reason-intro"><h2>命盘推理</h2><p>结合本次排盘，解读你关心的问题。</p><button class="quiet" id="editQuestion" type="button" hidden>修改问题</button></div><div><form class="ai-form" id="askModel"><label for="question">想了解的问题 <small>选填</small></label><textarea id="question" maxlength="300" placeholder="例如，如何理解我命盘里的五行分布？"></textarea>
-      <p class="note">点击后，出生资料和问题会发送到 Kimi 后端。</p><button type="submit" class="primary">开始推理</button></form><p class="note" role="status" id="modelStatus"></p></div></div>
+      <div class="reason-layout"><div class="reason-intro"><h2>命盘推理</h2><p>从你关心的问题出发，看清眼下的处境，想好下一步。</p><button class="quiet" id="editQuestion" type="button" hidden>修改问题</button></div><div><form class="ai-form" id="askModel"><label for="question">想了解的问题 <small>选填</small></label><textarea id="question" maxlength="300" placeholder="例如，我想转岗，应该先做什么？"></textarea>
+      <label for="situation" class="situation-label">最近发生了什么？ <small>选填</small></label><textarea id="situation" maxlength="400" placeholder="可以写写你已经试过什么、得到什么反馈，或有哪些限制。"></textarea>
+      <p class="note">开始推理后，出生资料、问题和填写的近况会发送给 Kimi。</p><button type="submit" class="primary">开始推理</button></form><p class="note" role="status" id="modelStatus"></p></div></div>
       <div class="old-report" id="aiReport" hidden></div><div id="messages" class="ai-results" aria-live="polite"></div><form class="ai-form followup" id="followup" hidden><label for="chatInput">继续追问</label><textarea id="chatInput" maxlength="500" required></textarea><button class="secondary">发送追问</button></form></section>`
     }`;
+}
+
+function sampleReading() {
+  return window.MPS_REPORT_VIEW.renderReadableReport({
+    isExample: true,
+    profile: { user: { question: "我在做运营，想转产品。参与过一次需求评审，还没独立写过方案，该从哪里开始？" } },
+    report: {
+      title: "从一次需求评审开始转岗",
+      plainSummary: "先把参加过的那次评审写成一页需求方案，再找一位产品同事看。这样能知道岗位要求与你现有经验差在哪里。",
+      guidance: {
+        situation: "你已经接触过需求讨论。眼前要弄清的，是能否把运营里看到的问题写成一份别人能用来做决定的方案。",
+        basis: "示例盘在 2026 年行戊子大运，官禄宫见天府。用传统解读的语言，前者提示留意承担的责任，后者常谈资源安排。放回转岗这件事，可以用一次小任务观察自己喜欢哪一部分。",
+        verify: "回想那次评审：你能说清当时服务的是哪类用户、他们遇到了什么问题，以及团队最后为什么取舍吗？哪一项说不清，就从那里补资料。",
+        week: "挑那次评审里的一个真实问题，写下一页纸：用户是谁、问题是什么、怎样判断改动有用。请一位参会同事圈出最需要补证据的一句。",
+        month: "按反馈改一版，再争取跟进一个范围小的需求，从访谈一直跟到验收。如果还没有合适的任务，先约一次用户访谈，把发现补进方案。",
+        review: "两周后看同事能否依据你的方案讨论取舍。可以，就试着独立负责下一次评审；如果大家仍在追问问题是否存在，就先补用户证据。"
+      }
+    }
+  });
 }
 
 function chartHtml(chart, calibration) {
@@ -279,6 +300,7 @@ function renderAI() {
   questionForm.hidden = true;
   const edit = document.querySelector("#editQuestion");
   edit.hidden = false;
+  edit.textContent = ai.report.guidance ? "修改问题和近况" : "补充近况，更新解读";
   edit.onclick = () => {
     questionForm.hidden = false;
     edit.hidden = true;
@@ -370,7 +392,7 @@ async function submitModel(event) {
           conversationId: ai.conversationId,
           message: question,
         }
-      : { ...input, clientId: clientId(), question };
+      : { ...input, clientId: clientId(), question, situation: document.querySelector("#situation").value.trim() };
     status.textContent = chat
       ? "正在生成回复…"
       : "正在推理，完成后会在这里显示解读。";
