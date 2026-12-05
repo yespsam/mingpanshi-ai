@@ -1,16 +1,6 @@
 "use strict";
 
 const form = document.querySelector("#fortuneForm");
-const guide = document.querySelector("#guide");
-for (const button of document.querySelectorAll("[data-guide]"))
-  button.addEventListener("click", () => guide.showModal());
-document
-  .querySelector("[data-close]")
-  .addEventListener("click", () => guide.close());
-guide.addEventListener("click", (event) => {
-  if (event.target === guide) guide.close();
-});
-
 const dateParts = Object.fromEntries(
   new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Shanghai",
@@ -23,19 +13,80 @@ const dateParts = Object.fromEntries(
 );
 const { year, month, day } = dateParts;
 document.querySelector("#birthDate").max = [year, month, day].join("-");
-document.querySelector("#solarYear").textContent = year;
-document.querySelector("#calendarDay").textContent = day;
-document.querySelector("#calendarMonth").textContent = Number(month) + " 月";
-document.querySelector("#calendarWeek").textContent = new Intl.DateTimeFormat(
-  "zh-CN",
-  { weekday: "long", timeZone: "Asia/Shanghai" },
-).format(new Date());
+const today = document.querySelector("#today");
+today.dateTime = [year, month, day].join("-");
+today.textContent = [year, month, day].join(" / ");
 if (window.MingpanChart) {
   const cal = MingpanChart.almanac(Number(year), Number(month), Number(day));
-  document.querySelector("#lunarDate").textContent = "农历 " + cal.lunar;
+  document.querySelector("#lunarDate").textContent = "农历" + cal.lunar;
   document.querySelector("#dayCycle").textContent = cal.year + " · " + cal.day;
-  document.querySelector("#solarTerm").textContent = "节气 · " + cal.term;
+  document.querySelector("#solarTerm").textContent = cal.term;
 }
+function formInput() {
+  const data = new FormData(form);
+  return {
+    ...Object.fromEntries(data),
+    useTrueSolarTime: data.has("useTrueSolarTime"),
+  };
+}
+
+const previewExample = {
+  birthDate: "1995-09-18",
+  birthTime: "08:30",
+  gender: "女",
+  birthPlace: "杭州",
+  useTrueSolarTime: true,
+};
+const pillarNames = [
+  ["year", "年柱"],
+  ["month", "月柱"],
+  ["day", "日柱"],
+  ["hour", "时柱"],
+];
+let previewTimer;
+function updatePreview() {
+  const input = formInput();
+  const empty = !input.birthDate && !input.birthTime && !input.gender;
+  const ready = form.checkValidity();
+  let pillars, note, state;
+  if (empty || ready) {
+    try {
+      const result = MingpanChart.calculate(empty ? previewExample : input);
+      pillars = result.chart.bazi.pillars;
+      state = empty ? "示例" : "你的命盘";
+      note = empty
+        ? "填写出生资料后，此处会显示你的四柱。"
+        : result.calibration.applied
+          ? "校正时刻 " + result.calibration.correctedTime
+          : result.calibration.note;
+    } catch (error) {
+      state = "待校验";
+      note = error.message || "请检查出生资料。";
+    }
+  } else {
+    state = "待补全";
+    note = "补全出生日期、时间与排盘性别即可预览。";
+  }
+  const box = document.querySelector("#previewPillars");
+  box.replaceChildren(
+    ...pillarNames.map(([key, label]) => {
+      const cell = document.createElement("div");
+      const name = document.createElement("small");
+      name.textContent = label;
+      const value = document.createElement("strong");
+      value.textContent = pillars?.[key] || "—";
+      cell.append(name, value);
+      return cell;
+    }),
+  );
+  document.querySelector("#previewState").textContent = state;
+  document.querySelector("#previewNote").textContent = note;
+}
+form.addEventListener("input", () => {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(updatePreview, 120);
+});
+updatePreview();
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const message = document.querySelector("#formError");
@@ -43,9 +94,7 @@ form.addEventListener("submit", (event) => {
   if (button.disabled) return;
   message.textContent = "";
   button.disabled = true;
-  const data = new FormData(form);
-  const input = Object.fromEntries(data);
-  input.useTrueSolarTime = data.has("useTrueSolarTime");
+  const input = formInput();
   try {
     if (!window.MingpanChart) throw new Error("排盘模块加载失败，请刷新重试。");
     const { chart, calibration } = MingpanChart.calculate(input);

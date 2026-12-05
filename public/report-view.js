@@ -10,20 +10,10 @@
       .replaceAll("'", "&#039;");
   }
 
-  function text(value, fallback = "--") {
-    const output = String(value ?? "").trim();
-    return output || fallback;
-  }
-
   function normalizeReportTitle(value) {
     const title = String(value || "").trim();
     if (!title || title.includes("玄策")) return "命盘师完整命盘报告";
     return title.replace(/AI\s*/gi, "");
-  }
-
-  function compact(value, max = 180) {
-    const clean = String(value || "").replace(/\s+/g, " ").trim();
-    return clean.length > max ? `${clean.slice(0, max)}...` : clean;
   }
 
   const elementExplain = {
@@ -75,30 +65,6 @@
       .join("");
   }
 
-  function sectionHtml(id, index, title, body, options = {}) {
-    const content = options.list ? listHtml(options.list, options.ordered) : paragraphHtml(body);
-    if (!content) return "";
-    return `
-      <section class="reader-section ${options.featured ? "featured" : ""}" id="${id}">
-        <div class="reader-section-title">
-          <span>${String(index).padStart(2, "0")}</span>
-          <h3>${escapeHtml(title)}</h3>
-        </div>
-        <div class="reader-section-body">${content}</div>
-      </section>
-    `;
-  }
-
-  function metric(label, value, note = "") {
-    return `
-      <div class="reader-metric">
-        <span>${escapeHtml(label)}</span>
-        <strong>${escapeHtml(value)}</strong>
-        ${note ? `<small>${escapeHtml(note)}</small>` : ""}
-      </div>
-    `;
-  }
-
   function skillRows(profile = {}) {
     const layers = profile.mysticSystems?.layers || {};
     return [
@@ -121,7 +87,7 @@
       <section class="reader-section featured reader-skill-overview" id="reader-skills">
         <div class="reader-section-title">
           <span>SK</span>
-          <h3>已挂载术数 Skill</h3>
+          <h3>术数参照</h3>
         </div>
         <div class="reader-skill-grid">
           ${rows.map(([name, title, detail]) => `
@@ -209,90 +175,23 @@
   function renderReadableReport(payload = {}) {
     const profile = payload.profile || {};
     const report = payload.report || {};
-    const pillars = profile.pillars || {};
-    const elements = profile.elements || [];
-    const strongest = elements[0] || {};
-    const weakest = elements[elements.length - 1] || {};
-    const trueSolar = profile.meta?.trueSolarTime || {};
-    const title = normalizeReportTitle(report.title);
-    const summary = report.summary || "报告已生成。";
-    const plainSummary = plainSummaryText(profile, report);
+    const summary = plainSummaryText(profile, report) || report.summary || "";
     const sections = [];
-
-    let index = 1;
-    const add = (titleText, body, options = {}) => {
-      const id = `reader-section-${index}`;
-      const html = sectionHtml(id, index, titleText, body, options);
-      if (html) {
-        sections.push({ id, title: titleText, html });
-        index += 1;
-      }
-    };
-
-    const byTitle = new Map((report.sections || []).map((item) => [item.title, item.body]));
-    add("一眼结论", plainSummary, { featured: true });
-    add("针对你的问题", byTitle.get("重点问题") || summary, { featured: true });
-    add("命盘主线", byTitle.get("命盘主线") || byTitle.get("命盘总览") || "");
-    add("五行五维", byTitle.get("五行五维") || byTitle.get("五行能量") || report.elementInsight || "");
-    add("卦象与变化点", byTitle.get("卦象与变化点") || byTitle.get("六爻卦象") || "");
-    add("交叉验证", byTitle.get("多术数交叉验证") || "");
-    add("现实行动", byTitle.get("现实行动") || "", { featured: true });
-    add("下一步行动", "", { list: (report.advice || []).slice(0, 4), ordered: true, featured: true });
-    add("边界说明", report.disclaimer || "报告仅供娱乐与自我反思，不作为医疗、法律、投资或人生重大决策依据。");
-
-    const pillarText = [
-      pillars.year?.name,
-      pillars.month?.name,
-      pillars.day?.name,
-      pillars.hour?.name,
-    ].filter(Boolean).join(" / ") || "--";
-    const solarNote = trueSolar.applied
-      ? `${trueSolar.place?.name || "出生地"} · ${trueSolar.correctedTime} · ${trueSolar.offsetMinutesExact >= 0 ? "+" : ""}${trueSolar.offsetMinutesExact} 分钟`
-      : "标准时间";
-    const hexagram = `${profile.hexagrams?.primary?.name || "--"} -> ${profile.hexagrams?.changed?.name || "--"}`;
-    const tags = [
-      ...(report.tags || []),
-      trueSolar.applied ? "真太阳时" : "",
-      profile.stellar?.sign,
-    ].filter(Boolean).slice(0, 10);
-
-    return `
-      <article class="readable-report">
-        <header class="reader-hero">
-          <div>
-            <span class="reader-kicker">完整报告阅读版</span>
-            <h2>${escapeHtml(title)}</h2>
-            <p>${escapeHtml(compact(plainSummary, 260))}</p>
-          </div>
-          <div class="reader-tags">
-            ${tags.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}
-          </div>
-        </header>
-
-        <div class="reader-metrics">
-          ${metric("四柱", pillarText, `日主 ${text(pillars.dayMaster || pillars.day?.stem)}`)}
-          ${metric("真太阳时", solarNote, trueSolar.applied ? "已参与排盘" : "未校正")}
-          ${metric("五行信号", `${text(strongest.element)}旺 / ${text(weakest.element)}需补`, elements.map((item) => `${item.element}${item.percent}%`).join(" · "))}
-          ${metric("卦象", hexagram, profile.sixYao?.movement || "")}
-        </div>
-
-        <div class="reader-layout">
-          <nav class="reader-toc" aria-label="完整报告目录">
-            <strong>报告目录</strong>
-            <a href="#reader-skills">已挂载术数 Skill</a>
-            ${sections.map((item) => `<a href="#${item.id}">${escapeHtml(item.title)}</a>`).join("")}
-            <a href="#reader-domain">多维分析</a>
-            <a href="#reader-annual">流年节奏</a>
-          </nav>
-          <div class="reader-main">
-            ${skillOverviewHtml(profile)}
-            ${sections.map((item) => item.html).join("")}
-            ${domainHtml(profile, report)}
-            ${annualHtml(profile, report)}
-          </div>
-        </div>
-      </article>
-    `;
+    function fold(title, content, open = false) {
+      if (content) sections.push(`<details class="read-fold"${open ? " open" : ""}><summary>${escapeHtml(title)}</summary><div class="fold-body">${content}</div></details>`);
+    }
+    for (const item of report.sections || []) {
+      if (item.body && item.body !== summary) fold(item.title || "解读", paragraphHtml(item.body));
+    }
+    if (report.summary && report.summary !== summary) fold("综合解读", paragraphHtml(report.summary));
+    if (report.elementInsight && !(report.sections || []).some(item => item.body === report.elementInsight)) fold("五行解读", paragraphHtml(report.elementInsight));
+    if (report.advice?.length) fold("行动建议", listHtml(report.advice, true), true);
+    fold("领域解读", domainHtml(profile, report));
+    fold("流年节奏", annualHtml(profile, report));
+    if (profile.mysticSystems?.layers) fold("推理依据", skillOverviewHtml(profile));
+    return `<article class="readable-report"><header class="reading-summary"><p class="overline">推理结果</p><h2>${escapeHtml(normalizeReportTitle(report.title))}</h2>
+      ${profile.user?.question ? `<p class="asked-question">${escapeHtml(profile.user.question)}</p>` : ""}<div class="summary-text">${paragraphHtml(summary)}</div></header>
+      <div class="reading-sections">${sections.join("")}</div>${report.disclaimer ? `<p class="note">${escapeHtml(report.disclaimer)}</p>` : ""}</article>`;
   }
 
   window.MPS_REPORT_VIEW = {

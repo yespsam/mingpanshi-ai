@@ -27,7 +27,6 @@ const colors = {
 };
 let entry;
 let ai;
-let conversationMessages = [];
 
 function readSaved(key) {
   try {
@@ -72,27 +71,9 @@ function initialize() {
       ? input.name + "的命盘"
       : "我的命盘";
   const c = entry?.chart;
-  root.innerHTML =
-    '<header class="reader-head"><p class="section-type">命盘册</p><h1>' +
-    h(title) +
-    '</h1><p class="meta">' +
-    h(
-      [input.birthDate, input.birthTime, input.gender, input.birthPlace]
-        .filter(Boolean)
-        .join(" · "),
-    ) +
-    '</p><div class="tools"><a class="secondary" href="./#entry">重新排盘</a><button class="secondary" id="print">打印 / 存为 PDF</button><button class="secondary" id="copy">复制命盘</button>' +
-    (demo ? "" : '<button class="quiet" id="clear">清除记录</button>') +
-    '</div><span role="status" id="actionStatus"></span></header>' +
-    (c
-      ? '<nav class="report-nav" aria-label="命盘目录"><a href="#bazi">四柱与五行</a><a href="#ziwei">紫微十二宫</a><a href="#dayun">大运</a>' +
-        (demo ? "" : '<a href="#reasoning">推理</a>') +
-        "</nav>" +
-        chartHtml(c, entry.calibration)
-      : "") +
-    (!demo
-      ? '<section class="report-card" id="reasoning"><h2>命盘推理</h2><form class="ai-form" id="askModel"><label>想了解的问题 <small>选填</small><textarea id="question" maxlength="300" placeholder="例如，如何理解命盘里的五行分布？"></textarea></label><p class="note">点击后，出生资料和问题会发送到服务器，由 Kimi 生成解读。</p><button type="submit" class="primary">开始推理</button></form><p role="status" id="modelStatus"></p><div class="old-report" id="aiReport" hidden></div><form class="ai-form" id="followup" hidden><label>继续追问<textarea id="chatInput" maxlength="500" required></textarea></label><button class="secondary">发送追问</button></form><div id="messages" class="ai-results" aria-live="polite"></div></section>'
-      : "");
+  root.innerHTML = renderDesk(title, input, c);
+  initializeViews();
+  initializePalaces(c);
   document.querySelector("#print").onclick = () => window.print();
   document.querySelector("#copy").onclick = async () => {
     try {
@@ -119,104 +100,169 @@ function initialize() {
     );
   document.querySelector("#askModel")?.addEventListener("submit", submitModel);
   document.querySelector("#followup")?.addEventListener("submit", submitModel);
-  if (ai?.report) renderAI();
+  if (ai?.report) {
+    const question = document.querySelector("#question");
+    if (question) question.value = ai.profile?.user?.question || "";
+    renderAI();
+  }
 }
-function chartHtml(chart, calibration) {
-  const b = chart.bazi,
-    z = chart.ziwei;
-  const l = z.lunarDate;
-  const info = [
-    l ? "农历" + (l.monthCn || l.month) + "月" + (l.dayCn || l.day + "日") : "",
-    "日主 " + b.dayMaster,
-    z.wuXingJu?.name,
+function renderDesk(title, input, chart) {
+  const tabs = [];
+  if (chart)
+    tabs.push(["bazi", "四柱五行"], ["ziwei", "紫微十二宫"], ["dayun", "大运"]);
+  if (!demo) tabs.push(["reasoning", "命盘推理"]);
+  const meta = [
+    input.birthDate,
+    input.birthTime,
+    input.gender,
+    input.birthPlace,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join("　·　");
+  const nav = tabs
+    .map(
+      ([id, label]) =>
+        `<a href="#${id}" id="tab-${id}" role="tab" aria-controls="${id}">${label}</a>`,
+    )
+    .join("");
+  return `<header class="reader-head"><div><p class="overline">命盘册</p><h1>${h(title)}</h1><p class="meta">${h(meta)}</p></div>
+    <div class="reader-tools"><a class="secondary" href="./#entry">重新排盘 <span aria-hidden="true">↗</span></a>
+    <details class="action-menu"><summary aria-label="更多命盘操作">•••</summary><div><button id="print">打印 / 存为 PDF</button><button id="copy">复制命盘</button>${demo ? "" : '<button id="clear">清除记录</button>'}</div></details></div><span role="status" id="actionStatus"></span></header>
+    <nav class="tabs" role="tablist" aria-label="命盘视图">${nav}</nav>
+    ${chart ? chartHtml(chart, entry.calibration) : ""}
+    ${
+      demo
+        ? ""
+        : `<section class="pane" id="reasoning" aria-labelledby="tab-reasoning" role="tabpanel">
+      <div class="reason-layout"><div class="reason-intro"><h2>命盘推理</h2><p>结合本次排盘，解读你关心的问题。</p><button class="quiet" id="editQuestion" type="button" hidden>修改问题</button></div><div><form class="ai-form" id="askModel"><label for="question">想了解的问题 <small>选填</small></label><textarea id="question" maxlength="300" placeholder="例如，如何理解我命盘里的五行分布？"></textarea>
+      <p class="note">点击后，出生资料和问题会发送到 Kimi 后端。</p><button type="submit" class="primary">开始推理</button></form><p class="note" role="status" id="modelStatus"></p></div></div>
+      <div class="old-report" id="aiReport" hidden></div><div id="messages" class="ai-results" aria-live="polite"></div><form class="ai-form followup" id="followup" hidden><label for="chatInput">继续追问</label><textarea id="chatInput" maxlength="500" required></textarea><button class="secondary">发送追问</button></form></section>`
+    }`;
+}
+
+function chartHtml(chart, calibration) {
+  const { bazi: b, ziwei: z } = chart;
+  const lunar = z.lunarDate;
+  const lunarDate = lunar
+    ? `农历${lunar.monthCn || lunar.month}月${lunar.dayCn || lunar.day + "日"}`
+    : "";
   const pillars = keys
     .map(
-      (k, i) =>
-        '<div class="pillar"><small>' +
-        labels[i] +
-        "</small><strong>" +
-        h(b.pillars[k]) +
-        '</strong><div class="detail">' +
-        h(b.tenGods?.[k]) +
-        "</div><small>" +
-        h(b.naYin?.[k]) +
-        "</small></div>",
+      (key, i) =>
+        `<article class="pillar"><div>${labels[i]}</div><strong>${h(b.pillars[key])}</strong><span>${h(b.tenGods?.[key])}</span><small>${h(b.naYin?.[key])}</small></article>`,
     )
     .join("");
-  const stats = b.enrichment?.五行统计?.surface || {};
-  const bars = Object.entries(colors)
+  const counts = b.enrichment?.五行统计?.surface || {};
+  const elements = Object.entries(colors)
     .map(([element, color]) => {
-      const n = Math.max(0, Math.min(8, Number(stats[element]) || 0));
-      return (
-        '<div class="element"><span>' +
-        element +
-        '</span><span class="rail"><i style="width:' +
-        n * 12.5 +
-        "%;--bar:" +
-        color +
-        '"></i></span><span>' +
-        n +
-        "</span></div>"
-      );
+      const n = Math.min(8, Math.max(0, Number(counts[element]) || 0));
+      return `<div class="element"><b>${element}</b><span class="rail"><i style="width:${n * 12.5}%;--bar:${color}"></i></span><span>${n}</span></div>`;
     })
     .join("");
-  const palaces = (z.palaces || [])
-    .map(
-      (p) =>
-        '<div class="palace ' +
-        (p.name === "命宫" ? "life" : "") +
-        '"><small>' +
-        h(
-          [p.stem + p.branch, p.isBody ? "身宫" : ""]
-            .filter(Boolean)
-            .join(" · "),
-        ) +
-        "</small><h3>" +
-        h(p.name) +
-        "</h3><p>" +
-        h(p.mainStars?.join("、") || "无主星") +
-        "</p></div>",
-    )
+  const positions = {
+    巳: 1,
+    午: 2,
+    未: 3,
+    申: 4,
+    辰: 5,
+    酉: 8,
+    卯: 9,
+    戌: 12,
+    寅: 13,
+    丑: 14,
+    子: 15,
+    亥: 16,
+  };
+  const palaceCells = (z.palaces || [])
+    .map((p, i) => {
+      const pos = positions[p.branch];
+      const layout = pos
+        ? `grid-row:${Math.ceil(pos / 4)};grid-column:${((pos - 1) % 4) + 1}`
+        : "";
+      return `<button type="button" class="palace" data-palace="${i}" aria-pressed="false" style="${layout}"><small>${h(p.stem)}${h(p.branch)}</small><b>${h(p.name)}</b><span>${h(p.mainStars?.join(" · ") || "无主星")}</span></button>`;
+    })
     .join("");
+  const year = Number(
+    new Intl.DateTimeFormat("en", {
+      year: "numeric",
+      timeZone: "Asia/Shanghai",
+    }).format(new Date()),
+  );
   const cycles = (b.dayun || [])
     .map(
       (d) =>
-        '<div class="cycle"><small>' +
-        h(d.startAge) +
-        "–" +
-        h(d.endAge) +
-        " 岁</small><strong>" +
-        h(d.name) +
-        "</strong><p>" +
-        h(d.startYear) +
-        "–" +
-        h(d.endYear) +
-        "</p></div>",
+        `<tr class="${d.startYear <= year && year <= d.endYear ? "in-year" : ""}"><th scope="row">${h(d.name)}</th><td>${h(d.startAge)}–${h(d.endAge)} 岁</td><td>${h(d.startYear)}–${h(d.endYear)}</td><td>${h(d.ganShiShen || "—")}</td></tr>`,
     )
     .join("");
-  return (
-    '<div class="report-grid" id="bazi"><section class="report-card"><h2>四柱八字</h2><p class="note">' +
-    h(info) +
-    '</p><div class="pillars">' +
-    pillars +
-    '</div><p class="note" style="margin:12px 0 0">' +
-    h(
-      calibration?.applied
-        ? "采用真太阳时 " + calibration.correctedTime
-        : calibration?.note || "按北京时间排盘",
-    ) +
-    '</p></section><section class="report-card"><h2>五行分布</h2><p class="note">八个天干地支中的五行个数</p>' +
-    bars +
-    '</section></div><section class="report-card" id="ziwei"><h2>紫微十二宫</h2><div class="palaces">' +
-    palaces +
-    '</div></section><section class="report-card" id="dayun"><h2>大运</h2><div class="luck-grid">' +
-    cycles +
-    "</div></section>"
+  return `<section id="bazi" class="pane overview" role="tabpanel" aria-labelledby="tab-bazi"><div><div class="pane-title"><h2>四柱八字</h2><span>${h(lunarDate)}</span></div><div class="pillars">${pillars}</div><p class="note">${h(calibration?.applied ? "采用真太阳时 " + calibration.correctedTime : calibration?.note || "按北京时间排盘")}</p></div>
+    <div class="elements"><div class="pane-title"><h2>五行分布</h2><span>日主 ${h(b.dayMaster)}</span></div>${elements}<p class="note">按八个天干地支计数</p></div></section>
+    <section id="ziwei" class="pane ziwei" role="tabpanel" aria-labelledby="tab-ziwei"><div class="wheel">${palaceCells}<div class="wheel-center"><span>紫微斗数</span><strong>${h(z.wuXingJu?.name || "十二宫")}</strong><small>${h(z.yinYang || "")}</small></div></div><div id="palaceInfo" class="palace-info" aria-live="polite"></div></section>
+    <section id="dayun" class="pane cycles" role="tabpanel" aria-labelledby="tab-dayun"><div class="pane-title"><h2>大运</h2><span>以公历年份标示</span></div><table><thead><tr><th>干支</th><th>年龄</th><th>年份</th><th>十神</th></tr></thead><tbody>${cycles}</tbody></table></section>`;
+}
+
+function initializePalaces(chart) {
+  const palaces = chart?.ziwei?.palaces || [];
+  if (!palaces.length) return;
+  const cells = Array.from(root.querySelectorAll("[data-palace]"));
+  function select(index) {
+    const p = palaces[index];
+    cells.forEach((cell, i) =>
+      cell.setAttribute("aria-pressed", String(index === i)),
+    );
+    const items = [
+      ["主星", p.mainStars?.join("、") || "无主星"],
+      ["辅星", p.auxStars?.join("、") || "无"],
+      ["四化", p.sihua?.join("、") || "无"],
+      ["大限", p.daXian ? `${p.daXian.startAge}–${p.daXian.endAge} 岁` : "—"],
+    ];
+    document.querySelector("#palaceInfo").innerHTML =
+      `<p class="overline">${h(p.stem)}${h(p.branch)}${p.isBody ? " · 身宫" : ""}</p><h2>${h(p.name)}</h2><dl>${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join("")}</dl><p class="note">选择盘面上的宫位可查看星曜。</p>`;
+  }
+  cells.forEach((cell, i) => cell.addEventListener("click", () => select(i)));
+  select(
+    Math.max(
+      0,
+      palaces.findIndex((p) => p.name === "命宫"),
+    ),
   );
 }
+
+function initializeViews() {
+  const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+  function show(id, updateUrl = false) {
+    const selected =
+      tabs.find((tab) => tab.getAttribute("aria-controls") === id) || tabs[0];
+    for (const tab of tabs) {
+      const active = tab === selected;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden =
+        !active;
+    }
+    if (updateUrl) history.replaceState(null, "", selected.hash);
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", (event) => {
+      event.preventDefault();
+      show(tab.hash.slice(1), true);
+    });
+    tab.addEventListener("keydown", (event) => {
+      const target = {
+        ArrowLeft: (i + tabs.length - 1) % tabs.length,
+        ArrowRight: (i + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      tabs[target].focus();
+      show(tabs[target].hash.slice(1), true);
+    });
+  });
+  show(location.hash.slice(1));
+  window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+}
+
 function clientId() {
   let id = localStorage.getItem("mps_client_id");
   if (!id) {
@@ -229,16 +275,27 @@ function renderAI() {
   const el = document.querySelector("#aiReport");
   if (!el || !ai?.report) return;
   el.hidden = false;
+  const questionForm = document.querySelector("#askModel");
+  questionForm.hidden = true;
+  const edit = document.querySelector("#editQuestion");
+  edit.hidden = false;
+  edit.onclick = () => {
+    questionForm.hidden = false;
+    edit.hidden = true;
+    document.querySelector("#question").focus();
+  };
   el.innerHTML = window.MPS_REPORT_VIEW.renderReadableReport(ai);
-  conversationMessages = ai.conversation?.messages || [];
-  // Older reports created on a different backend can still be read and printed.
+  const messages = ai.conversation?.messages || [];
   document.querySelector("#followup").hidden = !(
     ai.conversationId && ai.backend === apiBase
   );
-  document.querySelector("#messages").textContent = conversationMessages
+  document.querySelector("#messages").innerHTML = messages
     .slice(2)
-    .map((m) => (m.role === "user" ? "你" : "命盘师") + "　" + m.content)
-    .join("\n\n");
+    .map((message) => {
+      const mine = message.role === "user";
+      return `<div class="message ${mine ? "mine" : "reply"}"><strong>${mine ? "你" : "命盘师"}</strong><p>${h(message.content)}</p></div>`;
+    })
+    .join("");
 }
 async function request(path, options = {}) {
   const controller = new AbortController();
@@ -262,6 +319,21 @@ async function request(path, options = {}) {
     clearTimeout(timer);
   }
 }
+function readAccessCode() {
+  const dialog = document.querySelector("#accessDialog");
+  const field = dialog.querySelector("input");
+  field.value = "";
+  dialog.returnValue = "";
+  return new Promise((resolve) => {
+    dialog.addEventListener(
+      "close",
+      () => resolve(dialog.returnValue === "confirm" ? field.value.trim() : ""),
+      { once: true },
+    );
+    dialog.showModal();
+    field.focus();
+  });
+}
 async function submitModel(event) {
   event.preventDefault();
   const form = event.currentTarget,
@@ -274,6 +346,10 @@ async function submitModel(event) {
     .value.trim();
   if (chat && !question) return;
   buttons.forEach((b) => (b.disabled = true));
+  form.setAttribute("aria-busy", "true");
+  const submit = form.querySelector("button");
+  const originalLabel = submit.textContent;
+  submit.textContent = chat ? "正在回复…" : "正在推理…";
   status.textContent = "正在连接推理服务…";
   try {
     const health = await request("/api/health");
@@ -283,7 +359,7 @@ async function submitModel(event) {
     if (health.accessRequired) {
       code =
         sessionStorage.getItem("mps_access_code") ||
-        window.prompt("请输入此服务的访问码") ||
+        (await readAccessCode()) ||
         "";
       if (!code) throw new Error("已取消推理。");
     }
@@ -324,6 +400,8 @@ async function submitModel(event) {
         ? "推理服务暂时无法连接，请稍后重试。"
         : error.message;
   } finally {
+    form.removeAttribute("aria-busy");
+    submit.textContent = originalLabel;
     buttons.forEach((b) => (b.disabled = false));
   }
 }
@@ -340,3 +418,15 @@ try {
   root.innerHTML =
     '<section class="empty"><h2>暂时无法打开这张命盘</h2><a class="underlink" href="./#entry">重新排盘</a></section>';
 }
+
+let printFolds = [];
+window.addEventListener("beforeprint", () => {
+  printFolds = Array.from(
+    document.querySelectorAll("#aiReport details:not([open])"),
+  );
+  printFolds.forEach((item) => (item.open = true));
+});
+window.addEventListener("afterprint", () => {
+  printFolds.forEach((item) => (item.open = false));
+  printFolds = [];
+});
